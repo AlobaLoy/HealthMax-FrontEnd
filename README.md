@@ -30,15 +30,19 @@ npm install
 
 ### Point the app at your backend
 
-The backend's address is hardcoded in `app/utils/api.ts`:
+The backend's address is set in `app/utils/api.ts`, and it auto-switches by platform:
 
 ```ts
-export const API_BASE_URL = 'http://localhost:3000';
+export const API_BASE_URL = Platform.OS === 'web'
+  ? 'http://localhost:3000'
+  : 'http://192.168.4.142:3000';
 ```
 
-This is the one thing you need to change depending on how you're running the app — see the
-next section. There's no `.env` file for the frontend; this constant is the only thing to
-edit.
+Web uses `localhost` automatically (browser and backend are on the same machine). Native
+(phone/emulator) uses the hardcoded LAN IP, since the device is a different host from your
+dev machine — **update that IP** if your machine's address has changed (check with
+`ipconfig` / `ifconfig`, see below). There's no `.env` file for the frontend; this is the
+only thing you may need to edit.
 
 ## Running it
 
@@ -57,9 +61,9 @@ corresponding key in that terminal.
 npx expo start --web
 ```
 
-Set `API_BASE_URL = 'http://localhost:3000'` — the browser and the backend are on the same
-machine, so `localhost` just works. Note: the camera/barcode-scanner screen doesn't work in
-a browser (no camera API support in `expo-camera` for web); use this for everything else.
+Works out of the box — web automatically uses `localhost`. Note: the camera/barcode-scanner
+screen doesn't work in a browser (no camera API support in `expo-camera` for web); use this
+for everything else.
 
 ### Physical phone via Expo Go (`press the QR code / scan it`)
 
@@ -67,9 +71,9 @@ a browser (no camera API support in `expo-camera` for web); use this for everyth
 2. Find your computer's LAN IP:
    - Windows: `ipconfig` → look for the `IPv4 Address` under your active Wi-Fi/Ethernet adapter
    - Mac/Linux: `ifconfig` or `ip addr`
-3. Set `API_BASE_URL = 'http://<that-ip>:3000'` in `app/utils/api.ts` (e.g.
-   `http://192.168.4.142:3000`). **Your phone and computer must be on the same Wi-Fi
-   network.** `localhost` will not work here — it would point the phone at itself.
+3. If it doesn't match the IP already in `API_BASE_URL`'s native branch, update it in
+   `app/utils/api.ts` (e.g. `http://192.168.4.142:3000`). **Your phone and computer must be
+   on the same Wi-Fi network.**
 4. Scan the QR code Expo prints with Expo Go (Android) or the Camera app (iOS).
 
 **Expo Go SDK version mismatch:** the App Store/Play Store always installs the *latest*
@@ -89,9 +93,9 @@ this project needs, so there's no SDK mismatch:
 - Android: install Android Studio, create a virtual device, then press `a` in the Expo
   terminal.
 - iOS (Mac only): install Xcode, then press `i`.
-- For `API_BASE_URL`: an Android emulator can usually reach your machine via
-  `http://10.0.2.2:3000`; an iOS Simulator can use `http://localhost:3000` (it shares the
-  host's network).
+- `API_BASE_URL` uses the same LAN-IP branch as a physical device — both emulators can
+  reach your machine through it as long as the emulator's network is up, so there's usually
+  nothing to change here.
 
 ## Known non-issues (don't "fix" these)
 
