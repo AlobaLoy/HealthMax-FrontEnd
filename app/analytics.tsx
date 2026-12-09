@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   ActivityIndicator,
   Animated,
   Dimensions,
@@ -18,6 +19,8 @@ import {
   Modal,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import { apiFetch, GamificationData } from './utils/api';
 import { isLoggedIn } from './utils/storage';
 
@@ -48,6 +51,12 @@ interface HistoryItem {
     category?:  string;
     nutrients?: ProductNutrients;
   };
+}
+
+function csvCell(value: string | number | null | undefined): string {
+  const text = value == null ? '' : String(value);
+  const safeText = /^\s*[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${safeText.replace(/"/g, '""')}"`;
 }
 
 interface DashboardData {
@@ -629,6 +638,7 @@ export default function Analytics() {
   const [gamification, setGamification] = useState<GamificationData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [isOnline, setIsOnline] = useState(false);
 
   const headerAnim = useRef(new Animated.Value(0)).current;
@@ -655,6 +665,85 @@ export default function Analytics() {
     } finally {
       setLoading(false);
       setRefreshing(false);
+    }
+  };
+
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const headers = [
+        'Scanned At',
+        'Product',
+        'Brand',
+        'Barcode',
+        'Category',
+        'Health Score',
+        'Energy (kcal)',
+        'Sugar (g)',
+        'Saturated Fat (g)',
+        'Sodium (mg)',
+        'Fiber (g)',
+        'Protein (g)',
+        'NOVA Group',
+        'Additives Count',
+      ];
+      const rows = history.map(scan => [
+        scan.scanned_at,
+        scan.products?.name,
+        scan.products?.brand,
+        scan.products?.barcode,
+        scan.products?.category,
+        scan.score,
+        scan.products?.nutrients?.energy_kcal,
+        scan.products?.nutrients?.sugar_g,
+        scan.products?.nutrients?.saturated_fat_g,
+        scan.products?.nutrients?.sodium_mg,
+        scan.products?.nutrients?.fiber_g,
+        scan.products?.nutrients?.protein_g,
+        scan.products?.nutrients?.nova_group,
+        scan.products?.nutrients?.additives_count,
+      ]);
+      const csv = `\uFEFF${[headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n')}`;
+      const today = new Date();
+      const dateStamp = [
+        today.getFullYear(),
+        String(today.getMonth() + 1).padStart(2, '0'),
+        String(today.getDate()).padStart(2, '0'),
+      ].join('-');
+      const filename = `healthmax-analytics-${dateStamp}.csv`;
+
+      if (Platform.OS === 'web') {
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return;
+      }
+
+      if (!(await Sharing.isAvailableAsync())) {
+        throw new Error('File sharing is not available on this device.');
+      }
+      const file = new File(Paths.cache, filename);
+      file.create({ overwrite: true });
+      file.write(csv);
+      await Sharing.shareAsync(file.uri, {
+        mimeType: 'text/csv',
+        UTI: 'public.comma-separated-values-text',
+        dialogTitle: 'Export analytics CSV',
+      });
+    } catch (err) {
+      console.error('Analytics CSV export error:', err);
+      Alert.alert(
+        'Export failed',
+        err instanceof Error ? err.message : 'Could not export your analytics. Please try again.'
+      );
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -804,6 +893,17 @@ const healthyPct  = totalScans > 0 ? Math.round((healthyScans / totalScans) * 10
         contentContainerStyle={styles.scroll}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor="#10b981" colors={['#10b981']} />}
       >
+        <TouchableOpacity
+          style={[styles.exportButton, exporting && styles.exportButtonDisabled]}
+          onPress={exportCsv}
+          disabled={exporting}
+          accessibilityRole="button"
+          accessibilityLabel="Export analytics as CSV"
+        >
+          <Feather name="download" size={16} color="#047857" />
+          <Text style={styles.exportButtonText}>{exporting ? 'Preparing CSV…' : 'Export CSV'}</Text>
+        </TouchableOpacity>
+
         {/* Key Metrics Row */}
         <FadeIn delay={50}>
           <View style={styles.metricsGrid}>
@@ -1390,7 +1490,7 @@ const healthyPct  = totalScans > 0 ? Math.round((healthyScans / totalScans) * 10
                 ].every(v => !v) && (
                   <View style={styles.allGoodContainer}>
                     <Feather name="check-circle" size={20} color="#10b981" />
-                    <Text style={styles.allGoodText}>Excellent work! You're making great food choices!</Text>
+                    <Text style={styles.allGoodText}>Excellent work! You&apos;re making great food choices!</Text>
                   </View>
                 )}
               </View>
@@ -1448,6 +1548,18 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
 
   scroll: { padding: 16, gap: 12 },
+  exportButton: {
+    alignSelf: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#ecfdf5',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  exportButtonDisabled: { opacity: 0.6 },
+  exportButtonText: { color: '#047857', fontSize: 13, fontWeight: '700' },
 
   // Metrics Grid
   metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 8 },
