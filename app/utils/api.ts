@@ -1,6 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 
-export const API_BASE_URL = 'http://192.168.4.142:3000';
+// Web (same machine as the backend) can reach it via localhost; native
+// (physical phone / emulator) needs the dev machine's LAN IP since the
+// device isn't the same host. Update the IP below if your machine's
+// address changes (check with `ipconfig` / `ifconfig`).
+export const API_BASE_URL = Platform.OS === 'web'
+  ? 'http://localhost:3000'
+  : 'http://192.168.4.142:3000';
 
 export async function apiFetch(
   endpoint: string,
